@@ -1,0 +1,153 @@
+from pathlib import Path
+import base64
+import re
+
+html_path = Path("/mnt/data/Texte collé(6).txt")
+audio_path = Path("/mnt/data/2026-07-12 21-44-40(1).mp3")
+output_path = Path("/mnt/data/lettre_ibrahim_complete_avec_musique.html")
+
+html = html_path.read_text(encoding="utf-8")
+audio_b64 = base64.b64encode(audio_path.read_bytes()).decode("ascii")
+
+audio_html = f'''
+  <audio id="music" preload="auto" loop>
+    <source src="data:audio/mpeg;base64,{audio_b64}" type="audio/mpeg">
+  </audio>
+'''
+
+# Ajout d'un petit bouton pour couper/réactiver la musique.
+music_button_html = '''
+  <button
+    id="musicBtn"
+    type="button"
+    aria-label="Couper ou réactiver la musique"
+    title="Couper ou réactiver la musique"
+  >Musique : activée</button>
+'''
+
+music_button_css = r'''
+    #musicBtn {
+      position: fixed;
+      left: 18px;
+      bottom: 18px;
+      z-index: 11;
+      display: none;
+      border: 1px solid rgba(233,196,123,.38);
+      border-radius: 999px;
+      padding: 11px 16px;
+      background: rgba(10,8,16,.78);
+      color: #f7ead0;
+      font-family: inherit;
+      font-size: .95rem;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 8px 22px rgba(0,0,0,.26);
+    }
+
+    body.open #musicBtn {
+      display: block;
+    }
+
+    @media (max-width: 650px) {
+      #musicBtn {
+        left: 12px;
+        bottom: 12px;
+        padding: 10px 13px;
+        font-size: .87rem;
+      }
+    }
+'''
+
+# Insérer le CSS avant la fin de la balise style.
+html = html.replace("</style>", music_button_css + "\n  </style>", 1)
+
+# Insérer le lecteur audio et son bouton au début du body.
+html = html.replace("<body>", "<body>\n" + audio_html + music_button_html, 1)
+
+new_script = r'''  <script>
+    const body = document.body;
+    const openEnvelope = document.getElementById("openEnvelope");
+    const closeBtn = document.getElementById("closeBtn");
+    const musicBtn = document.getElementById("musicBtn");
+    const music = document.getElementById("music");
+    const sky = document.getElementById("sky");
+
+    let musicEnabled = true;
+
+    music.volume = 0.35;
+
+    async function startMusic() {
+      if (!musicEnabled) return;
+
+      try {
+        await music.play();
+        musicBtn.textContent = "Musique : activée";
+      } catch (error) {
+        // Certains navigateurs peuvent bloquer le son jusqu'au premier clic.
+        musicBtn.textContent = "Démarrer la musique";
+      }
+    }
+
+    function openLetter() {
+      body.classList.add("open");
+      startMusic();
+    }
+
+    function closeLetter() {
+      body.classList.remove("open");
+      music.pause();
+      music.currentTime = 0;
+      musicEnabled = true;
+      musicBtn.textContent = "Musique : activée";
+    }
+
+    function toggleMusic() {
+      if (music.paused) {
+        musicEnabled = true;
+        startMusic();
+      } else {
+        music.pause();
+        musicEnabled = false;
+        musicBtn.textContent = "Musique : coupée";
+      }
+    }
+
+    openEnvelope.addEventListener("click", openLetter);
+
+    openEnvelope.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openLetter();
+      }
+    });
+
+    closeBtn.addEventListener("click", closeLetter);
+    musicBtn.addEventListener("click", toggleMusic);
+
+    for (let i = 0; i < 80; i++) {
+      const star = document.createElement("span");
+      star.className = "star";
+      star.style.left = Math.random() * 100 + "%";
+      star.style.top = Math.random() * 100 + "%";
+      star.style.setProperty("--speed", (1.5 + Math.random() * 3.7) + "s");
+      star.style.animationDelay = (-Math.random() * 4) + "s";
+      sky.appendChild(star);
+    }
+  </script>'''
+
+# Remplacer le script existant par la version avec musique.
+html, replacements = re.subn(
+    r'  <script>.*?</script>',
+    new_script,
+    html,
+    count=1,
+    flags=re.DOTALL
+)
+
+if replacements != 1:
+    raise RuntimeError("Le script JavaScript d'origine n'a pas été trouvé.")
+
+output_path.write_text(html, encoding="utf-8")
+
+print(f"Fichier créé : {output_path}")
+print(f"Taille : {output_path.stat().st_size / (1024 * 1024):.2f} Mo")
